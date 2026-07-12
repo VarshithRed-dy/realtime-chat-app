@@ -47,13 +47,16 @@ export async function getMessages(request, response, next) {
 /**
  * POST /api/messages
  *
- * Validates and stores a new chat message.
+ * Validates, stores and broadcasts a new chat message.
  */
 export async function createMessage(request, response, next) {
     try {
         const { username, text } = request.body ?? {};
 
-        if (typeof username !== "string" || typeof text !== "string") {
+        if (
+            typeof username !== "string" ||
+            typeof text !== "string"
+        ) {
             return response.status(400).json({
                 message: "Username and message text must be strings.",
             });
@@ -68,14 +71,30 @@ export async function createMessage(request, response, next) {
             });
         }
 
+        const io = request.app.get("io");
+
+        if (!io) {
+            const error = new Error(
+                "The real-time messaging server is unavailable."
+            );
+
+            error.statusCode = 503;
+            throw error;
+        }
+
         const message = await Message.create({
             username: cleanUsername,
             text: cleanText,
         });
 
+        const messagePayload = message.toObject();
+
+        // Broadcast the saved message to every connected client.
+        io.emit("message:new", messagePayload);
+
         return response.status(201).json({
             message: "Message created successfully.",
-            data: message,
+            data: messagePayload,
         });
     } catch (error) {
         next(error);

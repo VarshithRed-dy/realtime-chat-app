@@ -6,8 +6,10 @@ import {
     connectDatabase,
     disconnectDatabase,
 } from "./config/database.js";
+import registerSocketHandlers from "./socket/socketHandler.js";
 
 const PORT = process.env.PORT || 5000;
+
 const CLIENT_URL =
     process.env.CLIENT_URL || "http://localhost:5173";
 
@@ -20,19 +22,10 @@ const io = new Server(httpServer, {
     },
 });
 
-// This will be used in Phase 4 to access Socket.io
-// from the message controller.
+// Make Socket.io available inside Express controllers.
 app.set("io", io);
 
-io.on("connection", (socket) => {
-    console.log(`User connected: ${socket.id}`);
-
-    socket.on("disconnect", (reason) => {
-        console.log(
-            `User disconnected: ${socket.id}. Reason: ${reason}`
-        );
-    });
-});
+registerSocketHandlers(io);
 
 httpServer.on("error", (error) => {
     if (error.code === "EADDRINUSE") {
@@ -80,7 +73,7 @@ async function shutdown(signal) {
         `\n${signal} received. Shutting down gracefully...`
     );
 
-    httpServer.close(async () => {
+    io.close(async () => {
         await disconnectDatabase();
         process.exit(0);
     });

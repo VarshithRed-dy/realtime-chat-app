@@ -13,10 +13,14 @@ export function notFoundHandler(request, response) {
  * The four parameters are required for Express to recognize
  * this function as error-handling middleware.
  */
-export function errorHandler(error, request, response, next) {
+export function errorHandler(
+    error,
+    request,
+    response,
+    next
+) {
     console.error("Request failed:", error);
 
-    // Handles malformed JSON request bodies.
     if (
         error instanceof SyntaxError &&
         error.status === 400 &&
@@ -27,15 +31,22 @@ export function errorHandler(error, request, response, next) {
         });
     }
 
-    // Handles validation failures from the Mongoose schema.
     if (error.name === "ValidationError") {
-        const validationErrors = Object.values(error.errors).map(
+        const validationErrors = Object.values(
+            error.errors
+        ).map(
             (validationError) => validationError.message
         );
 
         return response.status(400).json({
             message: "Message validation failed.",
             errors: validationErrors,
+        });
+    }
+
+    if (error.statusCode) {
+        return response.status(error.statusCode).json({
+            message: error.message,
         });
     }
 
