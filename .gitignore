@@ -1,12 +1,12 @@
-# Installed dependencies
+# Dependencies
 node_modules/
 
-# Environment variables and secrets
+# Environment variables
 .env
 .env.*
 !.env.example
 
-# Production builds
+# Generated builds
 dist/
 build/
 
@@ -14,8 +14,8 @@ build/
 *.log
 npm-debug.log*
 
-# macOS
+# Operating system
 .DS_Store
 
-# VS Code local settings
+# Editor settings
 .vscode/
