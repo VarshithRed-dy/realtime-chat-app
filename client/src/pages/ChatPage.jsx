@@ -5,7 +5,9 @@ import {
 import ChatHeader from "../components/ChatHeader";
 import MessageInput from "../components/MessageInput";
 import MessageList from "../components/MessageList";
+import OnlineUsers from "../components/OnlineUsers";
 import StatusBanner from "../components/StatusBanner";
+import TypingIndicator from "../components/TypingIndicator";
 import {
     getMessages,
     sendMessage,
@@ -20,10 +22,17 @@ export default function ChatPage({
     onLogout,
 }) {
     const [messages, setMessages] = useState([]);
+
     const [
         connectionStatus,
         setConnectionStatus,
     ] = useState("Connecting");
+
+    const [onlineUsers, setOnlineUsers] =
+        useState([]);
+
+    const [typingUsers, setTypingUsers] =
+        useState([]);
 
     const [loadingHistory, setLoadingHistory] =
         useState(true);
@@ -46,7 +55,7 @@ export default function ChatPage({
     ] = useState(0);
 
     /**
-     * Load previous messages using the REST API.
+     * Load previous messages through the REST API.
      */
     useEffect(() => {
         let active = true;
@@ -88,17 +97,35 @@ export default function ChatPage({
     }, [historyRequestNumber]);
 
     /**
-     * Connect to Socket.io and listen for
-     * real-time messages.
+     * Connect to Socket.io and register all real-time listeners.
      */
     useEffect(() => {
+        function joinCurrentUser() {
+            socket.emit(
+                "user:join",
+                { username },
+                (result) => {
+                    if (!result?.ok) {
+                        setSocketError(
+                            result?.message ||
+                            "Unable to register the current user."
+                        );
+                    }
+                }
+            );
+        }
+
         function handleConnect() {
             setConnectionStatus("Connected");
             setSocketError("");
+
+            joinCurrentUser();
         }
 
         function handleDisconnect() {
             setConnectionStatus("Disconnected");
+            setOnlineUsers([]);
+            setTypingUsers([]);
         }
 
         function handleConnectionError(error) {
@@ -121,18 +148,66 @@ export default function ChatPage({
             );
         }
 
+        function handleOnlineUsers(payload) {
+            const users = Array.isArray(
+                payload?.users
+            )
+                ? payload.users
+                : [];
+
+            setOnlineUsers(users);
+        }
+
+        function handleTypingUsers(users) {
+            const typingConnections =
+                Array.isArray(users) ? users : [];
+
+            /*
+             * Do not show the current browser as typing.
+             */
+            const otherUsernames =
+                typingConnections
+                    .filter(
+                        (user) =>
+                            user.socketId !== socket.id
+                    )
+                    .map((user) => user.username)
+                    .filter(Boolean);
+
+            /*
+             * The same username could be connected from multiple
+             * tabs. Display it only once.
+             */
+            setTypingUsers([
+                ...new Set(otherUsernames),
+            ]);
+        }
+
         socket.on("connect", handleConnect);
+
         socket.on(
             "disconnect",
             handleDisconnect
         );
+
         socket.on(
             "connect_error",
             handleConnectionError
         );
+
         socket.on(
             "message:new",
             handleNewMessage
+        );
+
+        socket.on(
+            "users:online",
+            handleOnlineUsers
+        );
+
+        socket.on(
+            "typing:users",
+            handleTypingUsers
         );
 
         if (socket.connected) {
@@ -162,9 +237,19 @@ export default function ChatPage({
                 handleNewMessage
             );
 
+            socket.off(
+                "users:online",
+                handleOnlineUsers
+            );
+
+            socket.off(
+                "typing:users",
+                handleTypingUsers
+            );
+
             socket.disconnect();
         };
-    }, []);
+    }, [username]);
 
     async function handleSendMessage(text) {
         if (
@@ -187,11 +272,6 @@ export default function ChatPage({
                     text,
                 });
 
-            /*
-             * Socket.io will also deliver this message.
-             * Merging by _id guarantees that only one
-             * copy is displayed.
-             */
             setMessages(
                 (currentMessages) =>
                     mergeMessages(
@@ -212,6 +292,18 @@ export default function ChatPage({
         }
     }
 
+    function handleTypingStart() {
+        if (socket.connected) {
+            socket.emit("typing:start");
+        }
+    }
+
+    function handleTypingStop() {
+        if (socket.connected) {
+            socket.emit("typing:stop");
+        }
+    }
+
     return (
         <main className="chat-page">
             <section className="chat-shell">
@@ -219,8 +311,16 @@ export default function ChatPage({
                     connectionStatus={
                         connectionStatus
                     }
+                    onlineUserCount={
+                        onlineUsers.length
+                    }
                     onLogout={onLogout}
                     username={username}
+                />
+
+                <OnlineUsers
+                    currentUsername={username}
+                    users={onlineUsers}
                 />
 
                 <StatusBanner
@@ -252,11 +352,17 @@ export default function ChatPage({
                     messages={messages}
                 />
 
+                <TypingIndicator
+                    usernames={typingUsers}
+                />
+
                 <MessageInput
                     disabled={
                         connectionStatus !== "Connected"
                     }
                     onSend={handleSendMessage}
+                    onTypingStart={handleTypingStart}
+                    onTypingStop={handleTypingStop}
                     sending={sending}
                 />
             </section>

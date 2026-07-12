@@ -1,13 +1,80 @@
-import { useState } from "react";
+import {
+    useEffect,
+    useRef,
+    useState,
+} from "react";
 
 const MAX_MESSAGE_LENGTH = 1000;
+const TYPING_STOP_DELAY = 800;
 
 export default function MessageInput({
     onSend,
+    onTypingStart,
+    onTypingStop,
     sending,
     disabled,
 }) {
     const [text, setText] = useState("");
+
+    const typingTimerReference =
+        useRef(null);
+
+    const typingStartedReference =
+        useRef(false);
+
+    function clearTypingTimer() {
+        if (typingTimerReference.current) {
+            clearTimeout(
+                typingTimerReference.current
+            );
+
+            typingTimerReference.current = null;
+        }
+    }
+
+    function stopTyping() {
+        clearTypingTimer();
+
+        if (typingStartedReference.current) {
+            typingStartedReference.current =
+                false;
+
+            onTypingStop();
+        }
+    }
+
+    function scheduleTypingStop() {
+        clearTypingTimer();
+
+        typingTimerReference.current =
+            setTimeout(() => {
+                stopTyping();
+            }, TYPING_STOP_DELAY);
+    }
+
+    function handleTextChange(event) {
+        const nextText = event.target.value;
+
+        setText(nextText);
+
+        if (disabled || sending) {
+            return;
+        }
+
+        if (!nextText.trim()) {
+            stopTyping();
+            return;
+        }
+
+        if (!typingStartedReference.current) {
+            typingStartedReference.current =
+                true;
+
+            onTypingStart();
+        }
+
+        scheduleTypingStop();
+    }
 
     async function handleSubmit(event) {
         event.preventDefault();
@@ -18,6 +85,8 @@ export default function MessageInput({
             return;
         }
 
+        stopTyping();
+
         const sentSuccessfully =
             await onSend(cleanText);
 
@@ -25,6 +94,12 @@ export default function MessageInput({
             setText("");
         }
     }
+
+    useEffect(() => {
+        return () => {
+            clearTypingTimer();
+        };
+    }, []);
 
     return (
         <form
@@ -43,9 +118,7 @@ export default function MessageInput({
                     disabled={disabled || sending}
                     id="message-text"
                     maxLength={MAX_MESSAGE_LENGTH}
-                    onChange={(event) =>
-                        setText(event.target.value)
-                    }
+                    onChange={handleTextChange}
                     placeholder={
                         disabled
                             ? "Waiting for connection..."
@@ -74,7 +147,10 @@ export default function MessageInput({
                 ) : (
                     <>
                         Send
-                        <span aria-hidden="true"> →</span>
+                        <span aria-hidden="true">
+                            {" "}
+                            →
+                        </span>
                     </>
                 )}
             </button>

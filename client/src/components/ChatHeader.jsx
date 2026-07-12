@@ -7,6 +7,7 @@ function getStatusClass(connectionStatus) {
 export default function ChatHeader({
     username,
     connectionStatus,
+    onlineUserCount,
     onLogout,
 }) {
     return (
@@ -25,6 +26,14 @@ export default function ChatHeader({
                     <p>
                         Signed in as{" "}
                         <strong>{username}</strong>
+
+                        {connectionStatus ===
+                            "Connected" && (
+                                <>
+                                    {" "}
+                                    · {onlineUserCount} online
+                                </>
+                            )}
                     </p>
                 </div>
             </div>
