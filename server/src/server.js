@@ -1,38 +1,15 @@
 import "dotenv/config";
-import express from "express";
-import cors from "cors";
 import http from "http";
 import { Server } from "socket.io";
-import mongoose from "mongoose";
+import app from "./app.js";
 import {
     connectDatabase,
     disconnectDatabase,
 } from "./config/database.js";
 
-const app = express();
-
 const PORT = process.env.PORT || 5000;
-const CLIENT_URL = process.env.CLIENT_URL || "http://localhost:5173";
-
-app.use(
-    cors({
-        origin: CLIENT_URL,
-    })
-);
-
-app.use(express.json());
-
-app.get("/api/health", (request, response) => {
-    const databaseConnected = mongoose.connection.readyState === 1;
-
-    response.status(databaseConnected ? 200 : 503).json({
-        status: databaseConnected ? "ok" : "unavailable",
-        message: databaseConnected
-            ? "Real-time chat server is running."
-            : "Server is running, but the database is unavailable.",
-        database: databaseConnected ? "connected" : "disconnected",
-    });
-});
+const CLIENT_URL =
+    process.env.CLIENT_URL || "http://localhost:5173";
 
 const httpServer = http.createServer(app);
 
@@ -42,6 +19,10 @@ const io = new Server(httpServer, {
         methods: ["GET", "POST"],
     },
 });
+
+// This will be used in Phase 4 to access Socket.io
+// from the message controller.
+app.set("io", io);
 
 io.on("connection", (socket) => {
     console.log(`User connected: ${socket.id}`);
@@ -56,10 +37,13 @@ io.on("connection", (socket) => {
 httpServer.on("error", (error) => {
     if (error.code === "EADDRINUSE") {
         console.error(
-            `Port ${PORT} is already in use. Stop the existing process or use another port.`
+            `Port ${PORT} is already being used.`
         );
     } else {
-        console.error("HTTP server error:", error.message);
+        console.error(
+            "HTTP server error:",
+            error.message
+        );
     }
 
     process.exit(1);
@@ -70,7 +54,9 @@ async function startServer() {
         await connectDatabase();
 
         httpServer.listen(PORT, () => {
-            console.log(`Server running at http://localhost:${PORT}`);
+            console.log(
+                `Server running at http://localhost:${PORT}`
+            );
         });
     } catch (error) {
         console.error(
@@ -81,8 +67,18 @@ async function startServer() {
     }
 }
 
+let isShuttingDown = false;
+
 async function shutdown(signal) {
-    console.log(`\n${signal} received. Shutting down gracefully...`);
+    if (isShuttingDown) {
+        return;
+    }
+
+    isShuttingDown = true;
+
+    console.log(
+        `\n${signal} received. Shutting down gracefully...`
+    );
 
     httpServer.close(async () => {
         await disconnectDatabase();
